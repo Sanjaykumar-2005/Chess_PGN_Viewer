@@ -14,8 +14,12 @@
     search: $('search'), listCount: $('listCount'), gameCount: $('gameCount'), tagTable: $('tagTable'), fenBox: $('fenBox'),
     status: $('status'), varPopup: $('varPopup'), toast: $('toast'), drop: $('dropOverlay'), docName: $('docName'),
     playerTop: $('playerTop'), playerBottom: $('playerBottom'), navPlay: $('navPlay'), fileInput: $('fileInput'),
-    pasteDialog: $('pasteDialog'), pasteText: $('pasteText'), btnFig: $('btnFig'), btnPromote: $('btnPromote'), btnDelete: $('btnDelete')
+    pasteDialog: $('pasteDialog'), pasteText: $('pasteText'), btnFig: $('btnFig'), btnPromote: $('btnPromote'), btnDelete: $('btnDelete'),
+    engPanel: $('enginePanel'), engEval: $('engEval'), engFill: $('engFill'), engMeta: $('engMeta'), engLines: $('engLines'),
+    engLinesBtn: $('engLinesBtn'), btnEngine: $('btnEngine')
   };
+  var ENGINE_PATH = 'engine/stockfish-19-lite-single.js';
+  var ENG = { on: false, engine: null, node: null, fen: null, lines: [], multipv: 3, raf: 0, name: 'Stockfish', terminal: null, done: false };
 
   var S = {
     db: [], gi: -1, game: null, cur: null, flipped: false, figurine: true,
@@ -223,6 +227,7 @@
     renderHead(); renderNotation(); renderBoard(); renderPlayers(); renderInfo(); markActiveRow(); updateStatus();
     el.gamePos.textContent = 'Game ' + (i + 1) + ' / ' + S.db.length;
     pref('gi', String(i));
+    engineUpdate();
     if (S.game.errors.length) toast('Note: ' + S.game.errors[0]);
   }
 
@@ -244,6 +249,7 @@
     }
     renderBoard(anim); updateCurrentMove(); renderPlayers(); updateStatus();
     el.fenBox.value = Chess.toFen(S.cur.state);
+    engineUpdate();
   }
 
   function next() {
@@ -326,16 +332,22 @@
   function renderArrows(node) {
     var svg = '';
     node.arrows.forEach(function (a) {
-      var f = dispXY(Chess.sqIndex(a.from)), t = dispXY(Chess.sqIndex(a.to));
-      var x1 = f[0] * 100 + 50, y1 = f[1] * 100 + 50, x2 = t[0] * 100 + 50, y2 = t[1] * 100 + 50;
-      var dx = x2 - x1, dy = y2 - y1, len = Math.sqrt(dx * dx + dy * dy) || 1, cut = 28;
-      x2 -= dx / len * cut; y2 -= dy / len * cut;
       var col = { G: '#15781B', R: '#C42020', B: '#1858C8', Y: '#D8A400' }[a.color] || '#15781B';
       var mk = { G: 'G', R: 'R', B: 'B', Y: 'Y' }[a.color] || 'G';
-      svg += '<line x1="' + x1 + '" y1="' + y1 + '" x2="' + x2.toFixed(1) + '" y2="' + y2.toFixed(1) +
-        '" stroke="' + col + '" marker-end="url(#ah-' + mk + ')"/>';
+      svg += arrowSvg(a.from, a.to, col, mk, '');
     });
+    var best = ENG.on && ENG.node === node && ENG.lines[0] && ENG.lines[0].pv && ENG.lines[0].pv[0];
+    if (best) svg += arrowSvg(best.slice(0, 2), best.slice(2, 4), '#1858C8', 'B', 'eng');
     el.arrowLayer.innerHTML = svg;
+  }
+
+  function arrowSvg(from, to, col, mk, cls) {
+    var f = dispXY(Chess.sqIndex(from)), t = dispXY(Chess.sqIndex(to));
+    var x1 = f[0] * 100 + 50, y1 = f[1] * 100 + 50, x2 = t[0] * 100 + 50, y2 = t[1] * 100 + 50;
+    var dx = x2 - x1, dy = y2 - y1, len = Math.sqrt(dx * dx + dy * dy) || 1, cut = 28;
+    x2 -= dx / len * cut; y2 -= dy / len * cut;
+    return '<line' + (cls ? ' class="' + cls + '"' : '') + ' x1="' + x1 + '" y1="' + y1 + '" x2="' + x2.toFixed(1) +
+      '" y2="' + y2.toFixed(1) + '" stroke="' + col + '" marker-end="url(#ah-' + mk + ')"/>';
   }
 
   function sqFromPoint(x, y) {
@@ -636,6 +648,162 @@
   function onMq() { if (wideMq.matches && $('panel-games').classList.contains('active')) setTab('notation'); }
   if (wideMq.addEventListener) wideMq.addEventListener('change', onMq); else wideMq.addListener(onMq);
 
+  /* ---------------- engine analysis ---------------- */
+  function engineToggle(on) {
+    ENG.on = on;
+    pref('engine', on ? '1' : '0');
+    el.btnEngine.setAttribute('aria-pressed', on ? 'true' : 'false');
+    el.engPanel.hidden = !on;
+    if (on) {
+      if (!ENG.engine) {
+        ENG.engine = new UciEngine(ENGINE_PATH, { multipv: ENG.multipv, depth: 24 });
+        ENG.engine.oninfo = onEngineInfo;
+        ENG.engine.onready = function (name) { ENG.name = name.replace(/\s*\(.*\)$/, ''); scheduleEngineRender(); };
+        ENG.engine.ondone = function (fen) { if (fen === ENG.fen) { ENG.done = true; scheduleEngineRender(); } };
+        ENG.engine.onerror = function () {
+          el.engMeta.textContent = location.protocol === 'file:' ? 'Engine needs the site served over http(s), not file://' : 'Engine failed to load';
+        };
+      }
+      engineUpdate();
+    } else {
+      if (ENG.engine) ENG.engine.terminate(); // frees CPU / battery
+      ENG.engine = null; ENG.node = null; ENG.lines = [];
+      if (S.cur) renderArrows(S.cur);
+    }
+  }
+
+  function engineUpdate() {
+    if (!ENG.on || !ENG.engine || !S.cur) return;
+    ENG.node = S.cur; ENG.lines = []; ENG.done = false; ENG.pvCache = {};
+    if (!legalMoves(S.cur).length) {
+      ENG.engine.stop();
+      ENG.fen = null;
+      ENG.terminal = Chess.inCheck(S.cur.state) ? 'Checkmate' : 'Stalemate';
+    } else {
+      ENG.terminal = null;
+      ENG.fen = Chess.toFen(S.cur.state);
+      ENG.engine.analyze(ENG.fen);
+    }
+    scheduleEngineRender();
+  }
+
+  function onEngineInfo(info) {
+    if (info.fen !== ENG.fen || !info.pv || !info.pv.length) return;
+    ENG.lines[info.multipv - 1] = info;
+    scheduleEngineRender();
+  }
+
+  function scheduleEngineRender() {
+    if (ENG.raf) return;
+    ENG.raf = requestAnimationFrame(function () {
+      ENG.raf = 0;
+      renderEngine();
+      if (S.cur) renderArrows(S.cur);
+    });
+  }
+
+  function whiteScore(info, node) {
+    var sign = node.state.turn === 'w' ? 1 : -1;
+    if (info.mate != null) return { mate: info.mate * sign };
+    return { cp: info.cp * sign };
+  }
+  function scoreText(s) {
+    if (s.mate != null) return (s.mate > 0 ? '+' : '−') + '#' + Math.abs(s.mate);
+    var v = s.cp / 100;
+    return (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(2);
+  }
+  function whiteShare(s) {
+    if (s.mate != null) return s.mate > 0 ? 100 : 0;
+    return 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * s.cp)) - 1);
+  }
+
+  function pvMoves(node, pv, max) {
+    var st = node.state, out = [];
+    for (var i = 0; i < Math.min(pv.length, max); i++) {
+      var u = pv[i], from = Chess.sqIndex(u.slice(0, 2)), to = Chess.sqIndex(u.slice(2, 4)), pr = u[4] || null;
+      var legal = Chess.genMoves(st);
+      var m = legal.filter(function (x) { return x.from === from && x.to === to && (x.promotion || null) === pr; })[0];
+      if (!m) break;
+      out.push({ san: Chess.toSan(st, m, legal), white: st.turn === 'w', num: st.full, move: m });
+      st = Chess.applyMove(st, m);
+    }
+    return out;
+  }
+
+  function renderEngine() {
+    if (!ENG.on) return;
+    var node = ENG.node;
+    if (!ENG.engine || !ENG.engine.ready) {
+      el.engMeta.textContent = 'Loading ' + ENG.name + '…';
+      el.engEval.textContent = '…';
+      el.engLines.innerHTML = '';
+      return;
+    }
+    if (ENG.terminal) {
+      el.engEval.textContent = '—';
+      el.engFill.style.width = ENG.terminal === 'Checkmate' ? (node.state.turn === 'w' ? '0%' : '100%') : '50%';
+      el.engMeta.textContent = ENG.name;
+      el.engLines.innerHTML = '<div class="eng-note">' + ENG.terminal + ' — nothing to analyse.</div>';
+      return;
+    }
+    var top = ENG.lines[0];
+    if (!top) {
+      el.engEval.textContent = '…';
+      el.engMeta.textContent = ENG.name + ' · thinking…';
+      el.engLines.innerHTML = '';
+      return;
+    }
+    var s0 = whiteScore(top, node);
+    el.engEval.textContent = scoreText(s0);
+    el.engFill.style.width = whiteShare(s0).toFixed(1) + '%';
+    el.engMeta.textContent = ENG.name + ' · depth ' + top.depth + (ENG.done ? ' (done)' : '') +
+      (top.nps ? ' · ' + Math.round(top.nps / 1000) + ' kN/s' : '');
+    var html = '';
+    for (var l = 0; l < ENG.multipv; l++) {
+      var info = ENG.lines[l];
+      if (!info) continue;
+      var key = info.pv.slice(0, 14).join(' ');
+      var mv = ENG.pvCache[key] || (ENG.pvCache[key] = pvMoves(node, info.pv, 14));
+      var pvHtml = mv.map(function (x, k) {
+        var num = x.white ? x.num + '.' : k === 0 ? x.num + '...' : '';
+        return '<span class="pm" data-l="' + l + '" data-k="' + k + '">' + num + sanHtml(x.san) + '</span>';
+      }).join(' ');
+      html += '<div class="eng-line"><span class="sc">' + scoreText(whiteScore(info, node)) + '</span><span class="pv">' + pvHtml + '</span></div>';
+    }
+    el.engLines.innerHTML = html;
+  }
+
+  function playPv(l, k) {
+    var info = ENG.lines[l];
+    if (!info || ENG.node !== S.cur) return;
+    var node = S.cur, added = false;
+    pvMoves(node, info.pv, k + 1).forEach(function (x) {
+      var child = node.children.filter(function (c) {
+        return c.move && c.move.from === x.move.from && c.move.to === x.move.to && (c.move.promotion || null) === (x.move.promotion || null);
+      })[0];
+      if (!child) { child = PGN.addMove(S.game, node, x.move); added = true; }
+      node = child;
+    });
+    if (added) { renderNotation(); markDirty(); }
+    stopPlay();
+    goTo(node, k === 0);
+  }
+
+  el.engLines.addEventListener('click', function (e) {
+    var p = e.target.closest('.pm');
+    if (p) playPv(+p.dataset.l, +p.dataset.k);
+  });
+  el.btnEngine.onclick = function () { engineToggle(!ENG.on); };
+  $('engClose').onclick = function () { engineToggle(false); };
+  el.engLinesBtn.onclick = function () {
+    ENG.multipv = ENG.multipv % 3 + 1;
+    pref('mpv', String(ENG.multipv));
+    el.engLinesBtn.textContent = ENG.multipv + (ENG.multipv > 1 ? ' lines' : ' line');
+    ENG.lines = [];
+    if (ENG.engine) ENG.engine.setMultiPV(ENG.multipv);
+    scheduleEngineRender();
+  };
+
   /* ---------------- settings ---------------- */
   function setFlip(f) { S.flipped = f; pref('flip', f ? '1' : '0'); buildSquares(); renderBoard(); renderPlayers(); }
   function setTheme(t) { S.theme = t; document.documentElement.dataset.board = t; pref('theme', t); }
@@ -715,6 +883,7 @@
       case 'PageDown': stepGame(1); break;
       case ' ': togglePlay(); break;
       case 'f': case 'F': setFlip(!S.flipped); break;
+      case 'e': case 'E': engineToggle(!ENG.on); break;
       case 'Escape': if (S.sel >= 0) { S.sel = -1; renderBoard(); } break;
       default: return;
     }
@@ -747,6 +916,8 @@
   S.figurine = pref('fig') !== '0';
   el.btnFig.setAttribute('aria-pressed', S.figurine ? 'true' : 'false');
   S.flipped = pref('flip') === '1';
+  ENG.multipv = Math.min(3, Math.max(1, parseInt(pref('mpv'), 10) || 3));
+  el.engLinesBtn.textContent = ENG.multipv + (ENG.multipv > 1 ? ' lines' : ' line');
   buildSquares();
 
   var saved = pref('pgn');
@@ -754,4 +925,5 @@
   var gi = parseInt(pref('gi'), 10);
   if (gi > 0 && gi < S.db.length) openGame(gi);
   onMq();
+  if (pref('engine') === '1') engineToggle(true);
 })();

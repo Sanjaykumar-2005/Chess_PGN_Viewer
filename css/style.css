@@ -226,6 +226,29 @@ svg { width: 20px; height: 20px; flex: none; }
 .result { display: block; font-weight: 700; margin-top: 8px; }
 .empty-note { color: var(--muted); font-style: italic; }
 
+/* engine panel */
+.engine { flex: none; border-bottom: 2px solid var(--title-2); background: var(--panel-2); }
+.engine[hidden] { display: none; }
+.eng-head { display: flex; align-items: center; gap: 8px; padding: 5px 8px; }
+.eng-eval {
+  min-width: 62px; text-align: center; font: 700 15px ui-monospace, Consolas, monospace; padding: 3px 6px;
+  border-radius: 4px; background: var(--title-2); color: #fff;
+}
+.eng-bar { flex: 0 1 140px; min-width: 50px; height: 10px; border-radius: 5px; background: #333; overflow: hidden; border: 1px solid var(--border); }
+.eng-fill { height: 100%; width: 50%; background: #f4f4f4; transition: width .35s ease; }
+.eng-meta { flex: 1; min-width: 0; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.eng-head .tbtn { height: 26px; padding: 0 7px; font-size: 12px; }
+.eng-lines { padding: 0 8px 6px; font-size: 13.5px; }
+.eng-line { display: flex; gap: 8px; align-items: baseline; padding: 3px 0; border-top: 1px solid var(--border-soft); white-space: nowrap; overflow: hidden; }
+.eng-line .sc { flex: none; min-width: 52px; font: 700 12.5px ui-monospace, Consolas, monospace; color: var(--accent); }
+.eng-line .pv { overflow: hidden; text-overflow: ellipsis; }
+.eng-line .pm { cursor: pointer; padding: 0 1px; border-radius: 3px; }
+.eng-line .pm:hover { background: var(--accent-soft); }
+.eng-line .pm:first-child { font-weight: 700; }
+.eng-line .fig { font-family: var(--fig-font); }
+.eng-note { padding: 4px 0; color: var(--muted); font-style: italic; font-size: 13px; }
+.arrows line.eng { opacity: .55; }
+
 /* games list */
 .list-tools { display: flex; gap: 8px; align-items: center; padding: 6px 8px; border-bottom: 1px solid var(--border-soft); flex: none; }
 .list-tools input {
@@ -320,6 +343,8 @@ kbd { font: 11.5px ui-monospace, Consolas, monospace; padding: 1px 5px; border: 
   .notation { font-size: 16px; }
   .gamelist .c-event, .gamelist .c-date, .gamelist .c-num { display: none; }
   .notation-tools .tbtn span { display: none; }
+  .eng-lines { font-size: 13px; }
+  .eng-bar { flex-basis: 70px; }
 }
 
 /* ===== tablet portrait: board centered, panel under it ===== */
@@ -342,12 +367,14 @@ kbd { font: 11.5px ui-monospace, Consolas, monospace; padding: 1px 5px; border: 
 @media (min-width: 1180px) and (min-height: 600px) {
   :root { --bs: min(calc(100dvh - 250px), 52vw); }
   .side-pane {
-    display: grid; grid-template-rows: auto minmax(0, 1fr) minmax(150px, 34%);
+    display: grid; grid-template-rows: auto auto minmax(0, 1fr) minmax(150px, 34%);
     grid-template-columns: minmax(0, 1fr);
   }
+  .engine { grid-row: 1; }
+  .tabs { grid-row: 2; }
   .tab[data-tab="games"] { display: none; }
-  #panel-games { display: flex !important; border-top: 3px solid var(--title-2); grid-row: 3; }
-  #panel-notation, #panel-info { grid-row: 2; }
+  #panel-games { display: flex !important; border-top: 3px solid var(--title-2); grid-row: 4; }
+  #panel-notation, #panel-info { grid-row: 3; }
 }
 
 /* ===== short landscape (phones on their side) ===== */

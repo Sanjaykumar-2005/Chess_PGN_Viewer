@@ -28,6 +28,7 @@
     <symbol id="i-pause" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9.5 8v8M14.5 8v8" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
     <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 5v14M6 11l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="i-cut" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+    <symbol id="i-engine" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><rect x="9.5" y="9.5" width="5" height="5" fill="currentColor"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
     <symbol id="i-prevgame" viewBox="0 0 24 24"><path d="M15 5 8 12l7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="i-nextgame" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   </svg>
@@ -52,6 +53,7 @@
         <button class="rbtn" id="btnDark" title="Dark interface"><svg><use href="#i-moon"/></svg><span>Dark</span></button>
       </div>
       <div class="ribbon-group">
+        <button class="rbtn" id="btnEngine" title="Start/stop engine analysis (E)" aria-pressed="false"><svg><use href="#i-engine"/></svg><span>Engine</span></button>
         <button class="rbtn" id="btnFen" title="Copy FEN of current position"><svg><use href="#i-copy"/></svg><span>Copy FEN</span></button>
       </div>
     </nav>
@@ -88,6 +90,16 @@
     </section>
 
     <section class="side-pane">
+      <div class="engine" id="enginePanel" hidden>
+        <div class="eng-head">
+          <span class="eng-eval" id="engEval">…</span>
+          <div class="eng-bar" title="Evaluation (White's share)"><div class="eng-fill" id="engFill"></div></div>
+          <span class="eng-meta" id="engMeta">Loading engine…</span>
+          <button class="tbtn" id="engLinesBtn" title="Number of lines shown">3 lines</button>
+          <button class="tbtn" id="engClose" title="Close engine"><svg><use href="#i-cut"/></svg></button>
+        </div>
+        <div class="eng-lines" id="engLines"></div>
+      </div>
       <div class="tabs" role="tablist">
         <button class="tab active" data-tab="notation" role="tab">Notation</button>
         <button class="tab" data-tab="games" role="tab">Games <span class="badge" id="gameCount">0</span></button>
@@ -121,7 +133,7 @@
             <li><kbd>←</kbd> <kbd>→</kbd> back / forward</li>
             <li><kbd>Home</kbd> <kbd>End</kbd> start / end of game</li>
             <li><kbd>↑</kbd> <kbd>↓</kbd> choose variation in the popup</li>
-            <li><kbd>Space</kbd> auto-play · <kbd>F</kbd> flip board</li>
+            <li><kbd>Space</kbd> auto-play · <kbd>F</kbd> flip board · <kbd>E</kbd> engine</li>
             <li><kbd>PgUp</kbd> <kbd>PgDn</kbd> previous / next game</li>
           </ul>
         </div>
@@ -167,6 +179,7 @@
   <script src="js/chess.js"></script>
   <script src="js/pgn.js"></script>
   <script src="js/sample.js"></script>
+  <script src="js/engine.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>
